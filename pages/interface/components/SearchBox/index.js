@@ -1,13 +1,66 @@
+import { useRouter } from 'next/router'; // Importante para o comando 'new-post'
 import { useEffect, useRef, useState } from 'react';
 
 import { ActionList, Box, Button, Heading, IconButton, Overlay, Spinner } from '@/TabNewsUI';
 import { SearchIcon, XCircleFillIcon } from '@/TabNewsUI/icons';
 
+import { addKeyNavigationListener } from '../../../../infra/navigation/addKeyNavigationListener';
+
 const searchURL = process.env.NEXT_PUBLIC_SEARCH_URL + process.env.NEXT_PUBLIC_SEARCH_ID;
 
-export default function useSearchBox() {
+export default function useKeyboardNavigation(items, onSelect) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+
   const buttonRef = useRef();
+  const globalInputRef = useRef(null);
+
+  useEffect(() => {
+    const removeListener = addKeyNavigationListener({
+      items,
+      // Quando o J/K muda o item:
+      onChange: (item, index) => {
+        setActiveIndex(index); // Atualiza estado visual
+        onSelect?.(item); // Executa callback do pai (ex: scrollIntoView)
+      },
+      onCommand: (command) => {
+        switch (command) {
+          case 'focus-search':
+            setIsOpen(true);
+
+            setTimeout(() => {
+              globalInputRef.current?.focus();
+            }, 100);
+            break;
+
+          case 'new-post':
+            router.push('/publicar');
+            break;
+
+          case 'open-shortcuts':
+            console.warn(
+              `%c
+  ⌨️  ATALHOS DE NAVEGAÇÃO
+  ──────────────────────────────
+  [ J ] ou [ ↓ ]   Próximo item
+  [ K ] ou [ ↑ ]   Item anterior
+  [ / ]            Pesquisar
+  [ N ]            Novo conteúdo
+  [ ? ]            Esta ajuda
+            `,
+              'font-family: monospace; font-weight: bold; font-size: 14px; color: #2f81f7;',
+            );
+            break;
+
+          default:
+            break;
+        }
+      },
+    });
+
+    return () => removeListener();
+  }, [items, onSelect, router]);
 
   function onClickSearchButton(e) {
     buttonRef.current = e.target;
@@ -43,6 +96,7 @@ export default function useSearchBox() {
   function SearchBarButton({ sx, ...props }) {
     return (
       <Button
+        id="SearchBarButton"
         onClick={onClickSearchButton}
         alignContent="flex-start"
         sx={{
@@ -76,15 +130,20 @@ export default function useSearchBox() {
     );
   }
 
+  // --- Componentes Internos ---
+
+  // ... (SearchIconButton, SearchBarButton, SearchBarMenuItem mantêm-se iguais) ...
+
   function SearchBoxOverlay() {
     const [isLoading, setIsLoading] = useState(true);
-    const inputRef = useRef(null);
     const suggestionsRef = useRef(null);
+
+    // Removemos o useRef(null) local daqui para usar o globalInputRef
 
     const onInputRender = (input) => {
       setIsLoading(false);
+      globalInputRef.current = input; // Conecta o input do Google ao Ref do Hook
       input.focus();
-      inputRef.current = input;
     };
 
     const onSuggestionsRender = (suggestionsBox) => {
@@ -109,6 +168,7 @@ export default function useSearchBox() {
         left={'50vw'}
         anchorSide="inside-center"
         sx={{
+          // ... (mesmos estilos)
           display: 'flex',
           position: 'relative',
           flexDirection: 'column',
@@ -123,6 +183,7 @@ export default function useSearchBox() {
           backgroundColor: '#FFF',
           transform: 'translateX(-50%)',
         }}>
+        {/* ... O restante do JSX do Overlay ... */}
         <Box sx={isLoading ? { height: '138px' } : { overflowY: 'auto', minHeight: '138px' }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', p: '13px', pb: '0' }}>
             <Heading sx={{ flex: 1, textAlign: 'center', fontSize: 3, color: '#444444' }}>
@@ -137,8 +198,9 @@ export default function useSearchBox() {
             {isLoading && <Spinner size="medium" />}
           </Box>
         </Box>
-
+        {/* ... Styles globais ... */}
         <style jsx global>{`
+          /* ... seus estilos ... */
           .gsc-input-box {
             border-radius: 6px !important;
           }
@@ -160,7 +222,9 @@ export default function useSearchBox() {
     );
   }
 
+  // Retornamos o activeIndex para que você possa pintar a lista
   return {
+    activeIndex,
     onClickSearchButton,
     SearchBarButton,
     SearchBarMenuItem,
